@@ -61,7 +61,7 @@ nav.outline a .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);
 .pb{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:6px 0}
 .pb::before,.pb::after{content:"";flex:1;border-top:1px dashed var(--line)}
 .pb button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:12px;text-decoration:underline}
-.q{display:grid;grid-template-columns:170px minmax(0,1fr);background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.q{display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
 .q.flag{border-color:color-mix(in srgb,var(--acc) 60%,var(--line))}
 .margin{background:var(--soft);padding:12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .margin label{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
@@ -69,7 +69,9 @@ nav.outline a .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);
 select,input,textarea{font:inherit;color:var(--ink)}
 .margin select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:13px}
 .qnum{font-size:12px;color:var(--muted)}
-.tagv{font-family:"Geist Mono",monospace;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.tagin{font-family:"Geist Mono",monospace;font-size:13px;font-weight:500;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.tagin:hover,td.vn input:hover{border-color:var(--muted)}
+.nameerr{font-size:12px;color:var(--acc-ink)}
 .qt{font-size:16px;line-height:1.45;white-space:pre-line}
 td.num,th.num{text-align:right;font-family:"Geist Mono",monospace;width:1%;white-space:nowrap;padding-inline:10px}
 td.vn{font-family:"Geist Mono",monospace;font-size:13px;color:var(--muted)}
@@ -86,7 +88,7 @@ td{padding:2px 4px;border-top:1px solid var(--line);vertical-align:middle}
 td input[type=text]{width:100%;border:1px solid transparent;background:transparent;border-radius:5px;padding:5px 6px;font-size:14px}
 td input[type=text]:hover,td input[type=text]:focus{border-color:var(--line);background:var(--panel)}
 td.code input{font-family:"Geist Mono",monospace;font-size:13px;width:4.5em;text-align:right}
-td.vn input{font-family:"Geist Mono",monospace;font-size:13px;min-width:8em}
+td.vn input{font-family:"Geist Mono",monospace;font-size:13px;min-width:9em;width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
 td.ck{text-align:center;width:1%}
 td.x{width:1%}
 td.x button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px 6px;border-radius:4px}
@@ -118,7 +120,7 @@ td.x button:hover{background:var(--soft);color:var(--acc-ink)}
 .empty{padding:40px 0;color:var(--muted)}
 .libnote{font-size:13px;color:var(--muted)}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}nav.outline{display:none}}
-@media(max-width:640px){.q{grid-template-columns:minmax(0,1fr)}.margin{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;justify-content:space-between;align-items:baseline}.summary{grid-template-columns:minmax(0,1fr)}.stat{text-align:left}td.vn input{min-width:6em}}
+@media(max-width:640px){.q{grid-template-columns:minmax(0,1fr)}.margin{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center}.tagin{flex:1 1 12em;width:auto}.nameerr{flex-basis:100%}.summary{grid-template-columns:minmax(0,1fr)}.stat{text-align:left}td.vn input{min-width:6em}}
 @media(prefers-reduced-motion:no-preference){.q{transition:border-color .2s}}
 </style>
 
@@ -136,7 +138,7 @@ td.x button:hover{background:var(--soft);color:var(--acc-ink)}
   <div class="drop" id="drop">
     <div class="grow">
       <b>Drop a Word survey here</b>
-      <p>The document is read in your browser and is not uploaded anywhere. You'll see a summary of the blocks, questions, variable names, codes and logic, then download the .qsf and import it in Qualtrics (Create project › Survey › How do you want to start? › Import a QSF file).</p>
+      <p>The document is read in your browser and is not uploaded anywhere. You'll see a summary of the blocks, questions, codes and logic, where you can rename any variable, then download the .qsf and import it in Qualtrics (Create project › Survey › How do you want to start? › Import a QSF file).</p>
     </div>
     <label class="btn" for="file2">Choose file</label>
     <input id="file2" type="file" accept=".docx" hidden>
@@ -159,6 +161,7 @@ td.x button:hover{background:var(--soft);color:var(--acc-ink)}
       <input type="file" id="s_lib" accept=".qsf,.json" multiple>
     </label>
     <p class="note" id="libnote"></p>
+    <p class="note">Changing a setting re-reads the document, so variable names you edited are reset.</p>
   </section>
 
   <div id="app"><p class="empty">No document yet. Open a Word .docx to see its blocks, questions, variable names, recodes and logic here.</p></div>

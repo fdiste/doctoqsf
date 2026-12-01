@@ -3,9 +3,9 @@
 Converts a Word (.docx) survey into a Qualtrics survey file (.qsf). The .qsf
 includes blocks, question types, variable names (DataExportTags, matrix row
 tags, choice names), recode values, display logic, page breaks and
-consent / screen-out branches. Before you download, the app shows a read-only
-summary that flags anything to double-check after import. Make any edits in
-Qualtrics.
+consent / screen-out branches. Before you download, the app shows a summary
+that flags anything to double-check after import. You can rename question and
+item variable names there; make any other edits in Qualtrics.
 
 ## Using it
 

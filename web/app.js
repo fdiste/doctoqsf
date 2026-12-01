@@ -89,11 +89,12 @@ const REQ_LABEL = { on: 'Required', request: 'Response requested' };
 
 function choiceTable(q) {
   const showCode = q.kind === 'mc';
-  const showName = q.choices.some((c) => c.name) && (q.kind === 'matrix' || q.multi || q.kind === 'form' || q.kind === 'cs');
+  // Item names are written to the .qsf for matrix statements, multi-select choices and constant-sum fields.
+  const showName = q.kind === 'matrix' || (q.kind === 'mc' && q.multi) || q.kind === 'cs';
   const label = q.kind === 'matrix' ? 'Statement' : q.kind === 'form' || q.kind === 'cs' ? 'Field' : 'Choice';
   const rows = q.choices.map((c) => {
     const flags = [c.textEntry ? 'text box' : '', c.exclusive ? 'exclusive' : '', c.endSurvey ? 'ends survey' : ''].filter(Boolean);
-    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${esc(c.recode ?? '')}</td>` : ''}${showName ? `<td class="vn">${esc(c.name ?? '')}</td>` : ''}</tr>`;
+    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${esc(c.recode ?? '')}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
   }).join('');
   return `<div class="tbl"><table><tr><th>${label}</th>${showCode ? '<th class="num">Code</th>' : ''}${showName ? '<th>Variable</th>' : ''}</tr>${rows}</table></div>`;
 }
@@ -128,7 +129,8 @@ function questionCard(q) {
   return `<article class="q${needsCheck(q) ? ' flag' : ''}" id="q_${q.key}">
     <div class="margin">
       <div class="qnum">${q.docNumber ? `Question ${esc(q.docNumber)}` : q.kind === 'db' ? 'Text' : 'Question'}</div>
-      <div class="tagv">${esc(q.tag)}</div>
+      <input class="tagin" id="tag_${q.key}" data-q="${q.key}" value="${esc(q.tag)}" spellcheck="false" autocomplete="off" aria-label="Variable name for this question">
+      ${nameIssue(q)}
     </div>
     <div class="body">
       <div class="qt">${esc(q.text)}</div>
@@ -172,6 +174,64 @@ function render() {
     ${s.warnings.length ? `<div class="msgs" style="margin-bottom:14px">${s.warnings.map((w) => `<div class="msg">${esc(w)}</div>`).join('')}</div>` : ''}
     <div class="layout"><nav class="outline" aria-label="Outline">${outline}</nav><div>${blocks}</div></div>`;
 }
+
+// ------------------------------------------------------------------ editing variable names
+
+function cleanName(v) {
+  // Qualtrics export tags: letters, numbers, _ . - ; no spaces.
+  return String(v || '').trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_.\-]/g, '');
+}
+
+function nameIssue(q) {
+  const all = new Map();
+  for (const x of allQs()) {
+    all.set(x.tag.toLowerCase(), (all.get(x.tag.toLowerCase()) || 0) + 1);
+    if (x.kind === 'matrix') for (const c of x.choices) if (c.name) all.set(c.name.toLowerCase(), (all.get(c.name.toLowerCase()) || 0) + 1);
+  }
+  const msgs = [];
+  if ((all.get(q.tag.toLowerCase()) || 0) > 1) msgs.push('Used more than once');
+  const seen = new Set();
+  for (const c of q.choices) {
+    if (!c.name) continue;
+    const k = c.name.toLowerCase();
+    if (seen.has(k) || (q.kind === 'matrix' && (all.get(k) || 0) > 1)) { msgs.push(`Item name “${c.name}” is used more than once`); break; }
+    seen.add(k);
+  }
+  return msgs.length ? `<div class="nameerr">${msgs.map(esc).join('<br>')}</div>` : '';
+}
+
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t.matches || !t.matches('input.tagin, td.vn input')) return;
+  const cleaned = t.value.replace(/\s/g, '_').replace(/[^A-Za-z0-9_.\-]/g, '');
+  if (cleaned !== t.value) {
+    const pos = t.selectionStart - (t.value.length - cleaned.length);
+    t.value = cleaned;
+    try { t.setSelectionRange(pos, pos); } catch { /* ignore */ }
+  }
+});
+
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!state.survey || !t.dataset || !t.dataset.q) return;
+  const q = allQs().find((x) => x.key === t.dataset.q);
+  if (!q) return;
+  const v = cleanName(t.value);
+  if (t.classList.contains('tagin')) {
+    if (!v || /^[0-9]/.test(v)) { t.value = q.tag; toast('A variable name needs at least one character and must start with a letter.'); return; }
+    q.tag = v;
+    q.tagSource = 'user';
+  } else if (t.dataset.c) {
+    const c = q.choices.find((x) => String(x.id) === t.dataset.c);
+    if (!c) return;
+    c.name = v || null;
+  }
+  const y = window.scrollY;
+  const next = document.activeElement && document.activeElement.id;
+  render();
+  window.scrollTo(0, y);
+  if (next) { const n = document.getElementById(next); if (n) n.focus(); }
+});
 
 document.addEventListener('click', (e) => {
   const jump = e.target.closest('[data-jump]');
