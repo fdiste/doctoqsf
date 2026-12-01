@@ -9,9 +9,10 @@ item variable names there; make any other edits in Qualtrics.
 
 ## Using it
 
-**In the browser (no install):** open `dist/doctoqsf.html` in any browser
-(download it from the repo and double-click it). Drop in a .docx, check the
-review screen, and click **Download .qsf**. The document never leaves your
+**In the browser (no install):** open the GitHub Pages site for this repository.
+Its home page is `index.html`, which is the app. You can also download
+`index.html` (or `dist/doctoqsf.html`, the same file) and double-click it.
+Drop in a .docx, look over the summary, and click **Download .qsf**. The document never leaves your
 computer. In Qualtrics, go to *Create project › Survey › How do you want to
 start? › Import a QSF file*.
 
