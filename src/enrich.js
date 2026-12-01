@@ -302,6 +302,7 @@ export function enrich(survey, opts = {}) {
   const settings = { ...DEFAULT_SETTINGS, ...(opts.settings || {}) };
   const library = opts.library || null;
   survey.settings = settings;
+  survey.options = library && library.options ? library.options : null;
   let all = allQuestions(survey);
   const byKey = {};
   for (const x of all) byKey[x.q.key] = x.q;
@@ -506,6 +507,9 @@ export function enrich(survey, opts = {}) {
   // ---- required defaults & readable logic
   for (const { q } of allQuestions(survey)) {
     if (!q.required) q.required = q.kind === 'db' ? 'off' : settings.required;
+    if ((q.kind === 'te' || q.kind === 'form') && (q.content === 'number' || q.content === 'email')) {
+      q.notes.push(`Add ${q.content === 'number' ? 'number' : 'email'} validation in Qualtrics (Response requirements › Add validation › Content type).`);
+    }
     q.logicText = logicText(q.logic, byKey);
     for (const c of q.choices) c.logicText = logicText(c.logic, byKey);
   }

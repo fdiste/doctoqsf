@@ -85,7 +85,8 @@ t('Child Welfare: blocks, consent branch, logic and matrices match the real surv
   // numeric + zip validation
   assert.equal(byNum(survey, 45).content, 'number');
   assert.equal(byNum(survey, 48).content, 'zip');
-  assert.equal(sq(qsf, byNum(survey, 48).tag).Validation.Settings.ContentType, 'ValidZip');
+  assert.equal(sq(qsf, byNum(survey, 48).tag).Validation.Settings.Type, 'MinChar');
+  assert.ok(byNum(survey, 45).notes.some((n) => /number validation/i.test(n)));
 });
 
 t('Child Welfare: the built-in library restores the variable names used in the real survey', async () => {

@@ -24,6 +24,16 @@ function seededRandom(seedStr) {
   };
 }
 
+function uuid(rand) {
+  const h = () => Math.floor(rand() * 16).toString(16);
+  const part = (n) => Array.from({ length: n }, h).join('');
+  return `${part(8)}-${part(4)}-4${part(3)}-a${part(3)}-${part(12)}`;
+}
+
+function opts_brand(survey) {
+  return (survey.settings && survey.settings.brandId) || '';
+}
+
 function pad(n) { return String(n).padStart(2, '0'); }
 function stamp(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -39,21 +49,10 @@ function validation(q) {
     : q.required === 'request' ? { ForceResponse: 'RequestResponse', ForceResponseType: 'RequestResponse' }
       : { ForceResponse: 'OFF' };
   if (q.kind === 'db') return { Settings: { Type: 'None' } };
-  if (q.kind === 'te' && q.content) {
-    const ct = { number: 'ValidNumber', zip: 'ValidZip', email: 'ValidEmail' }[q.content];
-    return {
-      Settings: {
-        ForceResponse: force.ForceResponse,
-        ForceResponseType: force.ForceResponseType || 'ON',
-        Type: 'ContentType',
-        MinChars: '1',
-        ContentType: ct,
-        ValidDateType: 'DateWithFormat',
-        ValidPhoneType: 'ValidUSPhone',
-        ValidZipType: 'ValidUSZip',
-        ValidNumber: { Min: '', Max: '', NumDecimals: '' },
-      },
-    };
+  // Only validation shapes seen in real Qualtrics exports are written; number and
+  // email checks are left as notes to add in Qualtrics after import.
+  if (q.kind === 'te' && q.content === 'zip') {
+    return { Settings: { ForceResponse: force.ForceResponse, ForceResponseType: force.ForceResponseType || 'ON', Type: 'MinChar', MinChars: '5', TotalChars: '1' } };
   }
   if (q.kind === 'cs') {
     return { Settings: { ...force, Type: 'ChoicesTotal', ChoiceTotal: String(q.total || '100'), EnforceRange: 'OFF' } };
@@ -68,6 +67,7 @@ export function writeQsf(survey, opts = {}) {
   const now = opts.now || new Date();
   const rand = seededRandom(opts.seed || `${survey.name}|${stamp(now)}`);
   const surveyId = rid('SV', rand);
+  const ownerId = rid('UR', rand); // Qualtrics assigns the real owner on import
   const rsId = rid('RS', rand);
 
   // ---- assign QIDs in survey order
@@ -128,7 +128,6 @@ export function writeQsf(survey, opts = {}) {
     for (const c of q.choices) {
       const d = { Display: c.html || escapeHtml(c.text) };
       if (c.textEntry && (q.kind === 'mc' || q.kind === 'matrix' || q.kind === 'cs')) d.TextEntry = 'true';
-      if (forMatrixRows && c.textEntry) d.TextEntrySize = 'Small';
       if (c.exclusive && q.kind === 'mc' && q.multi) d.ExclusiveAnswer = true;
       const dl = booleanExpression(c.logic);
       if (dl) d.DisplayLogic = dl;
@@ -226,12 +225,10 @@ export function writeQsf(survey, opts = {}) {
         p.Choices = {};
         for (const c of q.choices) {
           const d = { Display: c.html || escapeHtml(c.text) };
-          if (q.content === 'number') d.TextEntryValidation = 'Number';
           p.Choices[String(c.id)] = d;
         }
         p.ChoiceOrder = q.choices.map((c) => c.id);
         p.NextChoiceId = q.choices.length + 1;
-        if (q.choices.some((c) => c.name)) p.VariableNaming = Object.fromEntries(q.choices.map((c) => [String(c.id), c.name || c.text]));
         break;
       case 'cs':
         Object.assign(p, { QuestionType: 'CS', Selector: 'VRTL', SubSelector: 'TX', Labels: [], ClarifyingSymbolType: 'After' });
@@ -288,7 +285,9 @@ export function writeQsf(survey, opts = {}) {
   const questions = [];
   for (const b of survey.blocks) for (const el of b.elements) if (el.kind === 'q') questions.push(sq(el.q));
 
-  const so = {
+  const learned = survey.options || null; // learned from the team's own exports
+  const brandId = (learned && learned.brandId) || opts_brand(survey);
+  const baseSo = {
     BackButton: 'false',
     SaveAndContinue: 'true',
     SurveyProtection: 'PublicSurvey',
@@ -325,7 +324,28 @@ export function writeQsf(survey, opts = {}) {
     PartialDataCloseAfter: 'LastActivity',
     AvailableLanguages: { EN: [] },
     ProtectSelectionIds: true,
+    BallotBoxStuffingPreventionBehavior: null,
+    BallotBoxStuffingPreventionMessage: null,
+    BallotBoxStuffingPreventionMessageLibrary: null,
+    BallotBoxStuffingPreventionURL: null,
+    UseCustomSurveyLinkCompletedMessage: null,
+    SurveyLinkCompletedMessage: null,
+    SurveyLinkCompletedMessageLibrary: null,
+    EOSMessageLibrary: null,
+    EOSRedirectURL: null,
+    ThankYouEmailMessageLibrary: null,
+    ThankYouEmailMessage: null,
+    ValidationMessageLibrary: null,
+    InactiveMessageLibrary: null,
+    InactiveMessage: null,
+    PartialDeletion: null,
+    SkinLibrary: brandId || undefined,
+    SkinType: 'templated',
+    Skin: { brandingId: null, templateId: '*base', overrides: { contrast: 1 } },
   };
+  // Theme, buttons and other options come from the most recent past survey when known.
+  const so = { ...baseSo, ...((learned && learned.surveyOptions) || {}), SurveyTitle: survey.name, SurveyMetaDescription: survey.name };
+  if (!so.SkinLibrary) delete so.SkinLibrary;
 
   const el = (Element, PrimaryAttribute, SecondaryAttribute, Payload, TertiaryAttribute = null) => ({
     SurveyID: surveyId, Element, PrimaryAttribute, SecondaryAttribute, TertiaryAttribute, Payload,
@@ -336,8 +356,8 @@ export function writeQsf(survey, opts = {}) {
       SurveyID: surveyId,
       SurveyName: survey.name,
       SurveyDescription: null,
-      SurveyOwnerID: '',
-      SurveyBrandID: '',
+      SurveyOwnerID: ownerId,
+      SurveyBrandID: brandId || '',
       DivisionID: null,
       SurveyLanguage: 'EN',
       SurveyActiveResponseSet: rsId,
@@ -345,7 +365,7 @@ export function writeQsf(survey, opts = {}) {
       SurveyStartDate: '0000-00-00 00:00:00',
       SurveyExpirationDate: '0000-00-00 00:00:00',
       SurveyCreationDate: stamp(now),
-      CreatorID: '',
+      CreatorID: ownerId,
       LastModified: stamp(now),
       LastAccessed: '0000-00-00 00:00:00',
       LastActivated: '0000-00-00 00:00:00',
@@ -354,6 +374,7 @@ export function writeQsf(survey, opts = {}) {
     SurveyElements: [
       el('BL', 'Survey Blocks', null, blocks),
       el('FL', 'Survey Flow', null, { Type: 'Root', FlowID: 'FL_1', Flow: flow, Properties: { Count: fl } }),
+      el('PL', 'Preview Link', null, { PreviewType: 'Brand', PreviewID: uuid(rand) }),
       el('PROJ', 'CORE', null, { ProjectCategory: 'CORE', SchemaVersion: '1.1.0' }, '1.1.0'),
       el('QC', 'Survey Question Count', String(questions.length), null),
       el('RS', rsId, 'Default Response Set', null),
@@ -362,8 +383,8 @@ export function writeQsf(survey, opts = {}) {
         ScoringSummaryAfterQuestions: 0, ScoringSummaryAfterSurvey: 0, DefaultScoringCategory: null, AutoScoringCategory: null,
       }),
       el('SO', 'Survey Options', null, so),
-      el('STAT', 'Survey Statistics', null, { MobileCompatible: true, ID: 'Survey Statistics' }),
       ...questions,
+      el('STAT', 'Survey Statistics', null, { MobileCompatible: true, ID: 'Survey Statistics' }),
     ],
   };
 }
