@@ -421,7 +421,6 @@ async function download() {
 function wire() {
   $('#file').addEventListener('change', (e) => openFile(e.target.files[0]));
   $('#file2').addEventListener('change', (e) => openFile(e.target.files[0]));
-  $('#sampleBtn').addEventListener('click', loadSample);
   $('#dl').addEventListener('click', download);
   const drop = $('#drop');
   ['dragenter', 'dragover'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
@@ -473,7 +472,6 @@ function libNote() {
       try { state.baseLibrary = await (await fetch('library.json')).json(); } catch { state.baseLibrary = null; }
     }
     libNote();
-    await loadSample();
   };
   boot();
 }

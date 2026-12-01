@@ -15,7 +15,6 @@ function stripModule(src) {
 const core = ORDER.map((m) => `// ---- src/${m}.js\n${stripModule(fs.readFileSync(`src/${m}.js`, 'utf8'))}`).join('\n');
 const app = fs.readFileSync('web/app.js', 'utf8');
 const shell = fs.readFileSync('web/app.html', 'utf8');
-const sample = fs.readFileSync('templates/Survey_Template.docx').toString('base64');
 const { BUILTIN_LIBRARY } = await import('../src/library-data.js');
 const libJson = JSON.stringify(BUILTIN_LIBRARY);
 
@@ -27,7 +26,7 @@ const JSZIP_INLINE = `<script>${safe(fs.readFileSync('node_modules/jszip/dist/js
 function page({ inlineLib }) {
   return `${shell}
 ${inlineLib ? JSZIP_INLINE : JSZIP}
-<script>window.__SAMPLE__=${JSON.stringify(sample)};${inlineLib ? `window.__LIB__=${safe(libJson).replace(/</g, '\\u003c')};` : ''}</script>
+${inlineLib ? `<script>window.__LIB__=${safe(libJson).replace(/</g, '\\u003c')};</script>` : ''}
 <script>
 {
 ${safe(core)}
