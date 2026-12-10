@@ -56,6 +56,8 @@ export function buildLibrary(qsfs) {
       for (const k of Object.keys(payload)) if (/Lid$|Mid$/.test(k)) delete payload[k];
       // project-specific look (logo, custom CSS, redirects) is not carried over
       delete payload.CustomStyles;
+      delete payload.SurveyTitle; // replaced by the new survey's name on export
+      delete payload.SurveyMetaDescription;
       delete payload.EOSRedirectURL;
       if (payload.SurveyTermination === 'Redirect') payload.SurveyTermination = 'DefaultMessage';
       if (payload.Skin && typeof payload.Skin === 'object' && payload.Skin.overrides) {

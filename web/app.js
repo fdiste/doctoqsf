@@ -312,16 +312,10 @@ function wire() {
     for (const f of e.target.files) {
       try { state.extraQsfs.push({ name: f.name.replace(/\.(qsf|json)$/i, ''), json: JSON.parse(await f.text()) }); added.push(f.name); } catch { toast(`${f.name} is not a valid .qsf file.`); }
     }
-    libNote();
     if (added.length) { toast(`Learned from ${added.length} survey${added.length > 1 ? 's' : ''}.`); convert(); }
   });
 }
 
-function libNote() {
-  const lib = library();
-  const n = lib ? lib.sources.length : 0;
-  $('#libnote').textContent = `Naming library: ${n} past survey${n === 1 ? '' : 's'}${lib && lib.sources.length ? ` (${lib.sources.join(', ')})` : ''}, ${lib ? lib.questions.length : 0} questions. Files you add here stay in this browser tab.`;
-}
 
 {
   wire();
@@ -330,7 +324,6 @@ function libNote() {
     else {
       try { state.baseLibrary = await (await fetch('library.json')).json(); } catch { state.baseLibrary = null; }
     }
-    libNote();
   };
   boot();
 }
