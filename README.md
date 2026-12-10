@@ -5,7 +5,8 @@ includes blocks, question types, variable names (DataExportTags, matrix row
 tags, choice names), recode values, display logic, page breaks and
 consent / screen-out branches. Before you download, the app shows a summary
 that flags anything to double-check after import. You can rename question and
-item variable names there; make any other edits in Qualtrics.
+item variable names and change answer values (recodes) there; make any other
+edits in Qualtrics.
 
 ## Using it
 

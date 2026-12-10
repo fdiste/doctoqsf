@@ -94,13 +94,18 @@ function choiceTable(q) {
   const label = q.kind === 'matrix' ? 'Statement' : q.kind === 'form' || q.kind === 'cs' ? 'Field' : 'Choice';
   const rows = q.choices.map((c) => {
     const flags = [c.textEntry ? 'text box' : '', c.exclusive ? 'exclusive' : '', c.endSurvey ? 'ends survey' : ''].filter(Boolean);
-    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${esc(c.recode ?? '')}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
+    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${codeInput(q, 'c', c)}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
   }).join('');
   return `<div class="tbl"><table><tr><th>${label}</th>${showCode ? '<th class="num">Code</th>' : ''}${showName ? '<th>Variable</th>' : ''}</tr>${rows}</table></div>`;
 }
 
 function scaleTable(q) {
-  return `<div class="tbl"><table><tr><th>Scale point</th><th class="num">Code</th></tr>${q.answers.map((a) => `<tr><td>${esc(a.text)}</td><td class="num">${esc(a.recode ?? '')}</td></tr>`).join('')}</table></div>`;
+  return `<div class="tbl"><table><tr><th>Scale point</th><th class="num">Code</th></tr>${q.answers.map((a) => `<tr><td>${esc(a.text)}</td><td class="num">${codeInput(q, 'a', a)}</td></tr>`).join('')}</table></div>`;
+}
+
+// Editable recode value for a choice ('c') or a matrix scale point ('a').
+function codeInput(q, kind, item) {
+  return `<input class="codein" id="code_${q.key}_${kind}${item.id}" data-q="${q.key}" data-kind="${kind}" data-id="${item.id}" value="${esc(item.recode ?? '')}" inputmode="numeric" autocomplete="off" aria-label="Value for ${esc(item.text)}">`;
 }
 
 function messages(q) {
@@ -216,6 +221,17 @@ document.addEventListener('change', (e) => {
   if (!state.survey || !t.dataset || !t.dataset.q) return;
   const q = allQs().find((x) => x.key === t.dataset.q);
   if (!q) return;
+  if (t.classList.contains('codein')) {
+    const list = t.dataset.kind === 'a' ? q.answers : q.choices;
+    const item = list.find((x) => String(x.id) === t.dataset.id);
+    if (!item) return;
+    const raw = t.value.trim();
+    // Qualtrics recode values are numbers (whole, negative or decimal).
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) { t.value = item.recode ?? ''; toast('A value must be a number, e.g. 1, 0, 99 or -99.'); return; }
+    item.recode = raw;
+    q.recodeSource = 'user';
+    return;
+  }
   const v = cleanName(t.value);
   if (t.classList.contains('tagin')) {
     if (!v || /^[0-9]/.test(v)) { t.value = q.tag; toast('A variable name needs at least one character and must start with a letter.'); return; }
