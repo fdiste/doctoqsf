@@ -303,6 +303,7 @@ const KNOWN = [
   [/\bphone number\b/i, 'Phone'],
   [/\bconsent\b|\bagree to participate\b/i, 'Consent'],
   [/\bcounty|counties\b/i, 'County'],
+  [/^(is there )?anything else\b/i, 'AnythingElse'],
 ];
 
 const ABBREV = {
@@ -327,9 +328,46 @@ function cleanWords(text) {
     .filter(Boolean);
 }
 
-function cap(w) {
-  if (/^[A-Z0-9-]{2,}$/.test(w)) return w.replace(/-/g, ''); // acronyms: MSW, IV-E -> IVE
+// Words that carry little meaning on their own: verbs that frame a question
+// ("complete", "provide", "prevent") score lowest, generic nouns next, and
+// everything else (the topic: "telehealth", "salary", "caseload") highest.
+const VAGUE = new Set(`be been being have has had do does did go goes going went get gets got make makes made take takes
+took taken give gives given use uses using used feel feels felt think know want wants need needs provide provides
+provided providing offer offers offered receive received complete completed completing require required requires
+continue continuing continued prevent prevents prevented prepare prepared preparing appear appears allow allows allowed
+describe describes described select answer share tell help helps helped try tried trying find found keep kept leave
+left become include includes including consider considered affect affects affected participate participated
+participating apply plan planned intend anticipate distribute distributed assign assigned serve serves served face
+faces faced relate related regarding based like likely would could should can will may might must able better best
+good well often ever really fully mostly also around behalf among across within without toward towards anything
+something everything someone anyone everyone nothing thing things way ways kind kinds type types part parts sort
+lot lots much many more most less least main primary general overall different various certain specific particular
+current currently typical typically usually approximately average several each every same other another
+while during before after since until whether answering answered involve involved include encounter experienced
+regularly frequently sometimes always never rarely occasionally via else youd you'd send sent long
+practiced share shared`.split(/\s+/));
+const GENERIC = new Set(`agency agencies organization organizations org company people person
+persons individual individuals staff member members client clients someone team office area areas number amount
+level levels extent percentage percent rate rates time times year years month months week weeks day days work
+job role reason reasons factor factors aspect aspects item items following issue issues question questions`.split(/\s+/));
+
+function stemOf(w) {
   const lw = w.toLowerCase();
+  return lw.replace(/(ing|ed|es|s)$/, '');
+}
+
+function score(w) {
+  const lw = w.toLowerCase();
+  if (VAGUE.has(lw) || VAGUE.has(stemOf(w)) || VAGUE.has(stemOf(w) + 'e')) return 1;
+  if (GENERIC.has(lw) || GENERIC.has(stemOf(w))) return 2;
+  return 3;
+}
+
+function cap(w) {
+  const lw = w.toLowerCase();
+  // Real acronyms (MSW, LMSW, SUD, IV-E) stay in capitals; words written in
+  // capitals for emphasis (PURE, FRUIT, TYPE) get normal capitalisation.
+  if (/^[A-Z0-9-]{2,}$/.test(w) && (w.replace(/-/g, '').length <= 4 && !VAGUE.has(lw) && !GENERIC.has(lw) && !/^(type|pure|kind|home|food|meal|meals|time|work|other)$/.test(lw))) return w.replace(/-/g, '');
   if (ABBREV[lw]) return ABBREV[lw];
   return lw.charAt(0).toUpperCase() + lw.slice(1).replace(/[-']/g, '');
 }
@@ -351,9 +389,28 @@ function stripLeadins(text) {
   return t;
 }
 
+/**
+ * The most meaningful `max` words of a question, in their original order.
+ * Words are ranked by `score` (topic words first), ties keep document order.
+ */
 function keywords(text, max = 2) {
   const words = cleanWords(stripLeadins(text)).filter((w) => !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));
-  return words.slice(0, max).map(cap).join('');
+  const seen = new Set();
+  const uniq = words.filter((w) => { const k = w.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const ranked = uniq.map((w, i) => ({ w, i, s: score(w) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, max);
+  return ranked.sort((a, b) => a.i - b.i).map((x) => cap(x.w)).join('');
+}
+
+// Short texts (answer choices) keep everyday words such as "time" or "work";
+// only grammatical words are dropped.
+const FUNCTION_WORDS = new Set(`a an the and or but nor of to in on at by for from with into onto about as is are was
+were be been am do does did i me my we us our you your he she it its they them their this that these those
+there here than then so very just also please e.g eg i.e ie etc not no`.split(/\s+/));
+
+function choiceKeywords(text, max = 2) {
+  const words = cleanWords(text).filter((w) => !FUNCTION_WORDS.has(w.toLowerCase()) && !/^\d+$/.test(w));
+  const ranked = words.map((w, i) => ({ w, i, s: score(w) === 1 ? 1 : 2 })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, max);
+  return ranked.sort((a, b) => a.i - b.i).map((x) => cap(x.w)).join('');
 }
 
 /** A short CamelCase tag for a question. */
@@ -371,7 +428,7 @@ function choiceName(text) {
   if (/prefer not|decline to|rather not/i.test(t)) return 'PNTA';
   if (/^(other|preferred response not listed|prefer to self-describe|self-describe|something else)/i.test(t)) return 'Other';
   if (/^(don'?t|do not) know|^unsure|^not sure/i.test(t)) return 'DK';
-  const k = keywords(t, 2);
+  const k = choiceKeywords(t, 2);
   return k || t.slice(0, 12).replace(/[^A-Za-z0-9]/g, '') || 'Choice';
 }
 
@@ -2173,9 +2230,19 @@ function enrich(survey, opts = {}) {
       uniquify(names).forEach((n, i) => { q.choices[i].name = n; });
     }
     if (q.kind === 'mc' && q.multi && settings.choiceNames && settings.naming !== 'numbers') {
+      // Each choice is named <question stem>_<choice>, e.g. MainBarriers_HeavyCaseload.
+      // A name written in the document ({Name}) is kept exactly as written.
       const libNames = q.libraryEntry && q.libraryEntry.choiceNames ? q.libraryEntry.choiceNames : {};
-      const names = q.choices.map((c) => c.name || libNames[normalize(c.text)] || choiceName(c.text));
-      uniquify(names.map((n) => sanitizeTag(n))).forEach((n, i) => { q.choices[i].name = n; });
+      const suffixes = q.choices.map((c) => {
+        let n = libNames[normalize(c.text)] || choiceName(c.text);
+        const stemRe = new RegExp(`^${String(q.tag).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_?`, 'i');
+        n = n.replace(stemRe, '') || n; // library names that already carry a stem
+        return sanitizeTag(n);
+      });
+      uniquify(suffixes).forEach((n, i) => {
+        const c = q.choices[i];
+        if (c.name) { c.name = sanitizeTag(c.name); c.nameAuto = false; } else { c.nameSuffix = n; c.nameAuto = true; }
+      });
     }
     if (q.kind === 'form' || q.kind === 'cs') {
       if (settings.naming !== 'numbers') {
@@ -2206,6 +2273,8 @@ function enrich(survey, opts = {}) {
     const qs = all.map((x) => x.q);
     const uq = uniquify(qs.map((q) => q.tag));
     qs.forEach((q, i) => { q.tag = uq[i]; });
+    // Multi-select choice names take the final question name as their stem.
+    for (const q of qs) for (const c of q.choices) if (c.nameAuto) c.name = stemmedName(q.tag, c.nameSuffix);
     const used = new Set(qs.map((q) => q.tag.toLowerCase()));
     for (const q of qs) {
       if (q.kind !== 'matrix') continue;
@@ -2338,6 +2407,11 @@ function insertLogicPageBreaks(survey) {
     b.elements = out.filter((e, i) => !(e.kind === 'pb' && (i === 0 || (out[i - 1] && out[i - 1].kind === 'pb') || i === out.length - 1)));
   }
 
+}
+
+/** Name of a multi-select choice: question stem + "_" + choice part. */
+function stemmedName(tag, suffix) {
+  return `${tag}_${suffix}`.slice(0, 60);
 }
 
 // ---- src/library.js
@@ -2954,7 +3028,7 @@ function validateQsf(qsf) {
 
 // Browser UI: read-only review + download. Bundled after the src/ modules by
 // scripts/build.js, so readDocx, interpret, enrich, writeQsf, validateQsf,
-// buildLibrary, mergeLibraries, DEFAULT_SETTINGS, logicText, escapeHtml are in scope.
+// buildLibrary, mergeLibraries, DEFAULT_SETTINGS, logicText, stemmedName, escapeHtml are in scope.
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => escapeHtml(s == null ? '' : String(s)).replace(/'/g, '&#39;');
@@ -3175,10 +3249,13 @@ document.addEventListener('change', (e) => {
     if (!v || /^[0-9]/.test(v)) { t.value = q.tag; toast('A variable name needs at least one character and must start with a letter.'); return; }
     q.tag = v;
     q.tagSource = 'user';
+    // Multi-select choices follow the new stem unless they were renamed by hand.
+    for (const c of q.choices) if (c.nameAuto && c.nameSuffix) c.name = stemmedName(v, c.nameSuffix);
   } else if (t.dataset.c) {
     const c = q.choices.find((x) => String(x.id) === t.dataset.c);
     if (!c) return;
     c.name = v || null;
+    c.nameAuto = false;
   }
   const y = window.scrollY;
   const next = document.activeElement && document.activeElement.id;

@@ -56,15 +56,29 @@ text that respondents see.
 
 ```
 4. {DegreeProgram} Which degree program are you currently enrolled in?
-   a. Residential/In person {Residential}      ← name for this choice column (multi-select)
+5. {Format} What is the format of your program? Select all that apply.
+   a. In person                     ← named Format_InPerson automatically
+   b. Online {Format_Remote}        ← a name you write is kept exactly as written
 ```
 
 * Use letters, numbers and `_`; start with a letter. No spaces.
-* On a matrix row (first column of the table) it names that row's variable: `Risk factors {KNOWRisk}`.
-* With no `{Name}`, the converter makes one up in the same style as your past
-  surveys (e.g. *What is your age?* → `Age`, *barriers to accessing expert
-  witnesses* → `BarriersAccessingExpert`). It reuses the exact name from a past
-  .qsf whenever the same question appears in its library.
+* **Multi-select choices** are named *question stem* + `_` + *choice*, e.g.
+  `Format_InPerson`, `Format_Online`, `Race_White`. If you rename the
+  question in the app, its choices follow the new stem.
+* On a matrix row (first column of the table) `{Name}` names that row's
+  variable: `Risk factors {KNOWRisk}`.
+* With no `{Name}`, the converter makes one up:
+  1. If the same question appears in a past survey, it reuses that survey's name.
+  2. Otherwise it removes framing phrases ("In the past 12 months,", "On
+     average,", "Please rate … the following statement:").
+  3. It then keeps the two most meaningful words: topic words such as
+     *telehealth*, *salary* or *caseload* rank above generic nouns such as
+     *agency* or *staff*, which rank above framing verbs such as *complete*,
+     *provide* or *prevent*. For example, *What is the typical starting
+     salary range…* → `StartingSalary`, and *What is your age?* → `Age`.
+  4. If two questions get the same name, the word that tells them apart is
+     added (`BarriersAccessingInvestigative`, `BarriersAccessingExpert`).
+* You can rename any question or item variable in the app before downloading.
 
 ### Recode values — `[=n]`
 

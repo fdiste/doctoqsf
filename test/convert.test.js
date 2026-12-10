@@ -91,7 +91,7 @@ t('Child Welfare: blocks, consent branch, logic and matrices match the real surv
 
 t('Child Welfare: the built-in library restores the variable names used in the real survey', async () => {
   const { survey } = await convert(file('Child_Welfare'));
-  for (const t of ['DegreeProgram', 'FinSupport', 'Knowledge', 'Race', 'Zipcode']) assert.ok(byTag(survey, t), t);
+  for (const t of ['PostBSW', 'FinSupport', 'Knowledge', 'Race', 'Zipcode']) assert.ok(byTag(survey, t), t);
   const k = byTag(survey, 'Knowledge');
   assert.equal(k.choices[0].name, 'KNOWMiTEAM');
 });
@@ -116,7 +116,10 @@ t('Attorney survey: logic notes, choice-level logic, numeric entry, generated na
   const tags = questions(survey).map((q) => q.tag);
   assert.equal(new Set(tags.map((t) => t.toLowerCase())).size, tags.length);
   assert.equal(byNum(survey, 36).tag, 'Race');
-  assert.equal(byNum(survey, 24).tag, 'AddWaysParalegals');
+  assert.equal(byNum(survey, 24).tag, 'AddParalegals');
+  // multi-select choices share the question stem
+  assert.ok(byNum(survey, 2).choices.every((c) => c.name.startsWith(`${byNum(survey, 2).tag}_`)));
+  assert.equal(byNum(survey, 36).choices[1].name, 'Race_White');
   // a page break separates question 1 from the question that depends on it
   const block = survey.blocks.find((b) => b.elements.some((e) => e.q === q2));
   const i = block.elements.findIndex((e) => e.q === q2);
@@ -178,7 +181,7 @@ test('Recommended-format template: every marker is honoured', async () => {
   for (const t of ['Consent', 'DegreeProgram', 'PostBSW', 'Format', 'Employed', 'University', 'Knowledge', 'Satisfaction', 'Pantry', 'PantryUse', 'Staff', 'Age', 'Zip', 'Comments']) assert.ok(tags.includes(t), t);
   assert.deepEqual(logicChoices(survey, byTag(survey, 'PostBSW')), ['Bachelor of Social Work (BSW)']);
   assert.equal(byTag(survey, 'PostBSW').logic.fuzzy, false);
-  assert.deepEqual(byTag(survey, 'Format').choices.map((c) => c.name), ['InPerson', 'Online', 'Hybrid', 'Other', 'None']);
+  assert.deepEqual(byTag(survey, 'Format').choices.map((c) => c.name), ['Format_InPerson', 'Format_Online', 'Format_Hybrid', 'Format_Other', 'Format_None']);
   assert.equal(byTag(survey, 'Format').choices[4].exclusive, true);
   assert.equal(byTag(survey, 'University').selector, 'DL');
   assert.deepEqual(byTag(survey, 'Knowledge').answers.map((a) => a.recode), ['1', '2', '3', '4']);

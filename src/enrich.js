@@ -374,9 +374,19 @@ export function enrich(survey, opts = {}) {
       uniquify(names).forEach((n, i) => { q.choices[i].name = n; });
     }
     if (q.kind === 'mc' && q.multi && settings.choiceNames && settings.naming !== 'numbers') {
+      // Each choice is named <question stem>_<choice>, e.g. MainBarriers_HeavyCaseload.
+      // A name written in the document ({Name}) is kept exactly as written.
       const libNames = q.libraryEntry && q.libraryEntry.choiceNames ? q.libraryEntry.choiceNames : {};
-      const names = q.choices.map((c) => c.name || libNames[normalize(c.text)] || choiceName(c.text));
-      uniquify(names.map((n) => sanitizeTag(n))).forEach((n, i) => { q.choices[i].name = n; });
+      const suffixes = q.choices.map((c) => {
+        let n = libNames[normalize(c.text)] || choiceName(c.text);
+        const stemRe = new RegExp(`^${String(q.tag).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_?`, 'i');
+        n = n.replace(stemRe, '') || n; // library names that already carry a stem
+        return sanitizeTag(n);
+      });
+      uniquify(suffixes).forEach((n, i) => {
+        const c = q.choices[i];
+        if (c.name) { c.name = sanitizeTag(c.name); c.nameAuto = false; } else { c.nameSuffix = n; c.nameAuto = true; }
+      });
     }
     if (q.kind === 'form' || q.kind === 'cs') {
       if (settings.naming !== 'numbers') {
@@ -407,6 +417,8 @@ export function enrich(survey, opts = {}) {
     const qs = all.map((x) => x.q);
     const uq = uniquify(qs.map((q) => q.tag));
     qs.forEach((q, i) => { q.tag = uq[i]; });
+    // Multi-select choice names take the final question name as their stem.
+    for (const q of qs) for (const c of q.choices) if (c.nameAuto) c.name = stemmedName(q.tag, c.nameSuffix);
     const used = new Set(qs.map((q) => q.tag.toLowerCase()));
     for (const q of qs) {
       if (q.kind !== 'matrix') continue;
@@ -539,4 +551,9 @@ export function insertLogicPageBreaks(survey) {
     b.elements = out.filter((e, i) => !(e.kind === 'pb' && (i === 0 || (out[i - 1] && out[i - 1].kind === 'pb') || i === out.length - 1)));
   }
 
+}
+
+/** Name of a multi-select choice: question stem + "_" + choice part. */
+export function stemmedName(tag, suffix) {
+  return `${tag}_${suffix}`.slice(0, 60);
 }

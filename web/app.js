@@ -1,6 +1,6 @@
 // Browser UI: read-only review + download. Bundled after the src/ modules by
 // scripts/build.js, so readDocx, interpret, enrich, writeQsf, validateQsf,
-// buildLibrary, mergeLibraries, DEFAULT_SETTINGS, logicText, escapeHtml are in scope.
+// buildLibrary, mergeLibraries, DEFAULT_SETTINGS, logicText, stemmedName, escapeHtml are in scope.
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => escapeHtml(s == null ? '' : String(s)).replace(/'/g, '&#39;');
@@ -221,10 +221,13 @@ document.addEventListener('change', (e) => {
     if (!v || /^[0-9]/.test(v)) { t.value = q.tag; toast('A variable name needs at least one character and must start with a letter.'); return; }
     q.tag = v;
     q.tagSource = 'user';
+    // Multi-select choices follow the new stem unless they were renamed by hand.
+    for (const c of q.choices) if (c.nameAuto && c.nameSuffix) c.name = stemmedName(v, c.nameSuffix);
   } else if (t.dataset.c) {
     const c = q.choices.find((x) => String(x.id) === t.dataset.c);
     if (!c) return;
     c.name = v || null;
+    c.nameAuto = false;
   }
   const y = window.scrollY;
   const next = document.activeElement && document.activeElement.id;
