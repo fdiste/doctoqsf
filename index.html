@@ -453,40 +453,68 @@ function matrixPrefix(tag) {
   return (letters.slice(0, 4) || 'M').toUpperCase();
 }
 
+// Qualtrics limits variable names (question export tags) to 20 characters;
+// every name the converter writes is kept within this limit.
+const MAX_NAME = 20;
+
+function nameParts(name) {
+  return String(name).match(/[A-Z]{2,}(?=[A-Z][a-z]|[0-9_.\-]|$)|[A-Z]?[a-z]+|[A-Z]+|[0-9]+|[_.\-]/g) || [String(name)];
+}
+
+/**
+ * Shorten a CamelCase name to `max` characters by trimming its longest words a
+ * letter at a time (each keeps at least 3 letters), so every word stays
+ * recognisable: "BarriersAccessingInvestigative" -> "BarriAccesInvestiga".
+ */
+function fitName(name, max = MAX_NAME) {
+  const s = String(name || '');
+  if (s.length <= max) return s;
+  const parts = nameParts(s);
+  const total = () => parts.reduce((n, p) => n + p.length, 0);
+  while (total() > max) {
+    let idx = -1;
+    let len = 3;
+    parts.forEach((p, i) => { if (/[A-Za-z]/.test(p) && p.length > len) { len = p.length; idx = i; } });
+    if (idx < 0) break;
+    let w = parts[idx].slice(0, -1);
+    for (let k = 0; k < 2 && w.length > 3 && /[aeiouy]$/i.test(w); k++) w = w.slice(0, -1);
+    parts[idx] = w;
+  }
+  let out = parts.join('');
+  if (out.length > max) out = out.slice(0, max);
+  return out.replace(/[_.\-]+$/, '');
+}
+
 function sanitizeTag(tag) {
   // Qualtrics export tags: keep letters, numbers, _ . -
   let t = String(tag || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9_.\-]/g, '');
   if (!t) t = 'Q';
   if (/^[0-9]/.test(t)) t = 'Q' + t;
-  return t.slice(0, 40);
+  return fitName(t, MAX_NAME);
 }
 
-/** Make every value in `items` unique by adding a numeric suffix. */
-function uniquify(names) {
-  const seen = new Map();
-  const out = [];
+/** A name with a number appended, still within the limit: ("LongName", 2) -> "LongNam2". */
+function numbered(name, i, max = MAX_NAME) {
+  const sfx = String(i);
+  return fitName(name, max - sfx.length) + sfx;
+}
+
+/** Make every value unique (case-insensitive) by adding a number, staying within the limit. */
+function uniquify(names, max = MAX_NAME) {
   const counts = new Map();
   for (const n of names) counts.set(n.toLowerCase(), (counts.get(n.toLowerCase()) || 0) + 1);
-  for (const n of names) {
+  const used = new Set(names.filter((n) => counts.get(n.toLowerCase()) === 1).map((n) => n.toLowerCase()));
+  const next = new Map();
+  return names.map((n) => {
     const key = n.toLowerCase();
-    if (counts.get(key) === 1) { out.push(n); seen.set(key, 1); continue; }
-    let i = (seen.get(key) || 0) + 1;
-    let cand = `${n}${i}`;
-    while (counts.has(cand.toLowerCase()) && cand.toLowerCase() !== key) { i++; cand = `${n}${i}`; }
-    seen.set(key, i);
-    out.push(cand);
-  }
-  // Second pass in case suffixes collided with existing names.
-  const final = [];
-  const used = new Set();
-  for (let n of out) {
-    let c = n;
-    let i = 2;
-    while (used.has(c.toLowerCase())) c = `${n}_${i++}`;
-    used.add(c.toLowerCase());
-    final.push(c);
-  }
-  return final;
+    if (counts.get(key) === 1) return n;
+    let i = next.get(key) || 1;
+    let cand = numbered(n, i, max);
+    while (used.has(cand.toLowerCase())) cand = numbered(n, ++i, max);
+    next.set(key, i + 1);
+    used.add(cand.toLowerCase());
+    return cand;
+  });
 }
 
 // ---- src/docx.js
@@ -2201,10 +2229,15 @@ function enrich(survey, opts = {}) {
     const { q, block } = x;
     if (q.kind !== 'db') seq += 1;
     q.seq = seq;
-    if (q.tag && q.tagSource === 'document') { q.tag = sanitizeTag(q.tag); continue; }
+    if (q.tag && q.tagSource === 'document') {
+      const t = sanitizeTag(q.tag);
+      if (t !== q.tag) q.notes.push(`Variable name “${q.tag}” was shortened to “${t}” (Qualtrics allows ${MAX_NAME} characters).`);
+      q.tag = t;
+      continue;
+    }
     const lib = libraryMatch(library, q);
     if (lib) {
-      q.tag = lib.tag;
+      q.tag = sanitizeTag(lib.tag);
       q.tagSource = 'library';
       q.libraryEntry = lib;
       continue;
@@ -2239,7 +2272,7 @@ function enrich(survey, opts = {}) {
       const names = q.choices.map((c) => {
         if (c.name) return sanitizeTag(c.name);
         const lr = libRows[normalize(c.text)] || (library && library.rows && library.rows[normalize(c.text)]);
-        if (lr) return lr;
+        if (lr) return sanitizeTag(lr);
         return sanitizeTag(pref + (keywords(c.text, 2) || String(c.id)));
       });
       uniquify(names).forEach((n, i) => { q.choices[i].name = n; });
@@ -2278,7 +2311,12 @@ function enrich(survey, opts = {}) {
       list.forEach((q, i) => {
         const others = new Set(words.filter((_, j) => j !== i).flat());
         const distinct = words[i].find((w) => !others.has(w) && !q.tag.includes(w));
-        if (distinct) q.tag = sanitizeTag(q.tag + distinct);
+        if (!distinct) return;
+        // Within the 20-character limit, keep the distinguishing word and drop
+        // shared words from the front: "DifficultAfford"+"Textbooks" -> "AffordTextbooks".
+        const parts = q.tag.match(/[A-Z]{2,}(?=[A-Z][a-z]|$)|[A-Z]?[a-z0-9]+|[A-Z]+/g) || [q.tag];
+        while (parts.length > 1 && parts.join('').length + distinct.length > MAX_NAME) parts.shift();
+        q.tag = sanitizeTag(parts.join('') + distinct);
       });
     }
   }
@@ -2297,7 +2335,7 @@ function enrich(survey, opts = {}) {
         if (!c.name) continue;
         let n = c.name;
         let k = 2;
-        while (used.has(n.toLowerCase())) n = `${c.name}${k++}`;
+        while (used.has(n.toLowerCase())) n = numbered(c.name, k++);
         c.name = n;
         used.add(n.toLowerCase());
       }
@@ -2424,9 +2462,19 @@ function insertLogicPageBreaks(survey) {
 
 }
 
-/** Name of a multi-select choice: question stem + "_" + choice part. */
+/**
+ * Name of a multi-select choice: question stem + "_" + choice part, within the
+ * 20-character limit. The stem is kept to 10 characters so every choice of a
+ * question shares the same stem and the choice part stays readable.
+ */
 function stemmedName(tag, suffix) {
-  return `${tag}_${suffix}`.slice(0, 60);
+  // Stem: whole words from the start of the question name, up to 10 characters
+  // ("FormatDegree" -> "Format"); a single longer word is trimmed.
+  const parts = String(tag).match(/[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)|[A-Z]?[a-z0-9]+|[A-Z]+|[0-9]+/g) || [String(tag)];
+  let stem = '';
+  for (const p of parts) { if ((stem + p).length > 10) break; stem += p; }
+  if (!stem) stem = fitName(parts[0], 10);
+  return `${stem}_${fitName(suffix, MAX_NAME - stem.length - 1)}`;
 }
 
 // ---- src/library.js
@@ -3009,8 +3057,11 @@ function validateQsf(qsf) {
     }
   };
   const allTags = new Map();
+  const MAX = 20; // Qualtrics variable-name limit
   for (const e of sqs) {
     const p = e.Payload;
+    const names = [p.DataExportTag, ...Object.values(p.ChoiceDataExportTags || {}), ...Object.values(p.VariableNaming || {})];
+    for (const n of names) if (typeof n === 'string' && n.length > MAX) problems.push(`Variable name "${n}" is longer than ${MAX} characters`);
     const t = (p.DataExportTag || '').toLowerCase();
     if (!t) problems.push(`${p.QuestionID} has no DataExportTag`);
     if (tags.has(t)) problems.push(`Duplicate DataExportTag "${p.DataExportTag}" (${tags.get(t)} and ${p.QuestionID})`);
@@ -3137,7 +3188,7 @@ function choiceTable(q) {
   const label = q.kind === 'matrix' ? 'Statement' : q.kind === 'form' || q.kind === 'cs' ? 'Field' : 'Choice';
   const rows = q.choices.map((c) => {
     const flags = [c.textEntry ? 'text box' : '', c.exclusive ? 'exclusive' : '', c.endSurvey ? 'ends survey' : ''].filter(Boolean);
-    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${codeInput(q, 'c', c)}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
+    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${codeInput(q, 'c', c)}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" maxlength="20" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
   }).join('');
   return `<div class="tbl"><table><tr><th>${label}</th>${showCode ? '<th class="num">Code</th>' : ''}${showName ? '<th>Variable</th>' : ''}</tr>${rows}</table></div>`;
 }
@@ -3177,7 +3228,7 @@ function questionCard(q) {
   return `<article class="q${needsCheck(q) ? ' flag' : ''}" id="q_${q.key}">
     <div class="margin">
       <div class="qnum">${q.docNumber ? `Question ${esc(q.docNumber)}` : q.kind === 'db' ? 'Text' : 'Question'}</div>
-      <input class="tagin" id="tag_${q.key}" data-q="${q.key}" value="${esc(q.tag)}" spellcheck="false" autocomplete="off" aria-label="Variable name for this question">
+      <input class="tagin" id="tag_${q.key}" data-q="${q.key}" value="${esc(q.tag)}" maxlength="20" spellcheck="false" autocomplete="off" aria-label="Variable name for this question">
       ${nameIssue(q)}
     </div>
     <div class="body">

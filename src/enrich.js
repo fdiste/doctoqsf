@@ -5,7 +5,7 @@
 //  - page breaks wherever display logic depends on a question on the same page
 //  - consent / screen-out branches to End of Survey
 
-import { questionTag, choiceName, keywords, matrixPrefix, sanitizeTag, uniquify } from './naming.js';
+import { questionTag, choiceName, keywords, matrixPrefix, sanitizeTag, uniquify, fitName, numbered, MAX_NAME } from './naming.js';
 import { normalize, htmlToText, wordCount } from './text.js';
 
 export const DEFAULT_SETTINGS = {
@@ -330,10 +330,15 @@ export function enrich(survey, opts = {}) {
     const { q, block } = x;
     if (q.kind !== 'db') seq += 1;
     q.seq = seq;
-    if (q.tag && q.tagSource === 'document') { q.tag = sanitizeTag(q.tag); continue; }
+    if (q.tag && q.tagSource === 'document') {
+      const t = sanitizeTag(q.tag);
+      if (t !== q.tag) q.notes.push(`Variable name “${q.tag}” was shortened to “${t}” (Qualtrics allows ${MAX_NAME} characters).`);
+      q.tag = t;
+      continue;
+    }
     const lib = libraryMatch(library, q);
     if (lib) {
-      q.tag = lib.tag;
+      q.tag = sanitizeTag(lib.tag);
       q.tagSource = 'library';
       q.libraryEntry = lib;
       continue;
@@ -368,7 +373,7 @@ export function enrich(survey, opts = {}) {
       const names = q.choices.map((c) => {
         if (c.name) return sanitizeTag(c.name);
         const lr = libRows[normalize(c.text)] || (library && library.rows && library.rows[normalize(c.text)]);
-        if (lr) return lr;
+        if (lr) return sanitizeTag(lr);
         return sanitizeTag(pref + (keywords(c.text, 2) || String(c.id)));
       });
       uniquify(names).forEach((n, i) => { q.choices[i].name = n; });
@@ -407,7 +412,12 @@ export function enrich(survey, opts = {}) {
       list.forEach((q, i) => {
         const others = new Set(words.filter((_, j) => j !== i).flat());
         const distinct = words[i].find((w) => !others.has(w) && !q.tag.includes(w));
-        if (distinct) q.tag = sanitizeTag(q.tag + distinct);
+        if (!distinct) return;
+        // Within the 20-character limit, keep the distinguishing word and drop
+        // shared words from the front: "DifficultAfford"+"Textbooks" -> "AffordTextbooks".
+        const parts = q.tag.match(/[A-Z]{2,}(?=[A-Z][a-z]|$)|[A-Z]?[a-z0-9]+|[A-Z]+/g) || [q.tag];
+        while (parts.length > 1 && parts.join('').length + distinct.length > MAX_NAME) parts.shift();
+        q.tag = sanitizeTag(parts.join('') + distinct);
       });
     }
   }
@@ -426,7 +436,7 @@ export function enrich(survey, opts = {}) {
         if (!c.name) continue;
         let n = c.name;
         let k = 2;
-        while (used.has(n.toLowerCase())) n = `${c.name}${k++}`;
+        while (used.has(n.toLowerCase())) n = numbered(c.name, k++);
         c.name = n;
         used.add(n.toLowerCase());
       }
@@ -553,7 +563,17 @@ export function insertLogicPageBreaks(survey) {
 
 }
 
-/** Name of a multi-select choice: question stem + "_" + choice part. */
+/**
+ * Name of a multi-select choice: question stem + "_" + choice part, within the
+ * 20-character limit. The stem is kept to 10 characters so every choice of a
+ * question shares the same stem and the choice part stays readable.
+ */
 export function stemmedName(tag, suffix) {
-  return `${tag}_${suffix}`.slice(0, 60);
+  // Stem: whole words from the start of the question name, up to 10 characters
+  // ("FormatDegree" -> "Format"); a single longer word is trimmed.
+  const parts = String(tag).match(/[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)|[A-Z]?[a-z0-9]+|[A-Z]+|[0-9]+/g) || [String(tag)];
+  let stem = '';
+  for (const p of parts) { if ((stem + p).length > 10) break; stem += p; }
+  if (!stem) stem = fitName(parts[0], 10);
+  return `${stem}_${fitName(suffix, MAX_NAME - stem.length - 1)}`;
 }

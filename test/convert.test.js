@@ -118,7 +118,9 @@ t('Attorney survey: logic notes, choice-level logic, numeric entry, generated na
   assert.equal(byNum(survey, 36).tag, 'Race');
   assert.equal(byNum(survey, 24).tag, 'AddParalegals');
   // multi-select choices share the question stem
-  assert.ok(byNum(survey, 2).choices.every((c) => c.name.startsWith(`${byNum(survey, 2).tag}_`)));
+  const q2names = byNum(survey, 2).choices.map((c) => c.name);
+  const stem = q2names[0].split('_')[0];
+  assert.ok(q2names.every((n) => n.startsWith(`${stem}_`)) && byNum(survey, 2).tag.startsWith(stem), q2names.join());
   assert.equal(byNum(survey, 36).choices[1].name, 'Race_White');
   // a page break separates question 1 from the question that depends on it
   const block = survey.blocks.find((b) => b.elements.some((e) => e.q === q2));
@@ -204,6 +206,20 @@ t('library learned from a .qsf supplies names and recodes', () => {
   assert.ok(e);
   assert.deepEqual(e.recodes, ['0', '1', '3', '5']);
   assert.ok(lib.rows['come to a future exhibit']);
+});
+
+t('every variable name fits the 20-character Qualtrics limit', async () => {
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.docx'))) {
+    for (const library of [undefined, null]) {
+      const { qsf, problems } = await convert(path.join(dir, f), { library });
+      assert.deepEqual(problems, [], f);
+      for (const e of qsf.SurveyElements.filter((x) => x.Element === 'SQ')) {
+        const p = e.Payload;
+        const names = [p.DataExportTag, ...Object.values(p.ChoiceDataExportTags || {}), ...Object.values(p.VariableNaming || {})];
+        for (const n of names) assert.ok(n.length <= 20, `${f}: ${n}`);
+      }
+    }
+  }
 });
 
 t('naming=numbers uses document question numbers', async () => {

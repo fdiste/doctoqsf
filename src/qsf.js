@@ -438,8 +438,11 @@ export function validateQsf(qsf) {
     }
   };
   const allTags = new Map();
+  const MAX = 20; // Qualtrics variable-name limit
   for (const e of sqs) {
     const p = e.Payload;
+    const names = [p.DataExportTag, ...Object.values(p.ChoiceDataExportTags || {}), ...Object.values(p.VariableNaming || {})];
+    for (const n of names) if (typeof n === 'string' && n.length > MAX) problems.push(`Variable name "${n}" is longer than ${MAX} characters`);
     const t = (p.DataExportTag || '').toLowerCase();
     if (!t) problems.push(`${p.QuestionID} has no DataExportTag`);
     if (tags.has(t)) problems.push(`Duplicate DataExportTag "${p.DataExportTag}" (${tags.get(t)} and ${p.QuestionID})`);

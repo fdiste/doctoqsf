@@ -94,7 +94,7 @@ function choiceTable(q) {
   const label = q.kind === 'matrix' ? 'Statement' : q.kind === 'form' || q.kind === 'cs' ? 'Field' : 'Choice';
   const rows = q.choices.map((c) => {
     const flags = [c.textEntry ? 'text box' : '', c.exclusive ? 'exclusive' : '', c.endSurvey ? 'ends survey' : ''].filter(Boolean);
-    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${codeInput(q, 'c', c)}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
+    return `<tr><td>${esc(c.text)}${flags.length ? ` <span class="flags">${flags.map(esc).join(' · ')}</span>` : ''}${c.logicText ? `<span class="rowlogic">Shown if ${esc(c.logicText)}</span>` : ''}</td>${showCode ? `<td class="num">${codeInput(q, 'c', c)}</td>` : ''}${showName ? `<td class="vn"><input id="vn_${q.key}_${c.id}" data-q="${q.key}" data-c="${c.id}" value="${esc(c.name ?? '')}" maxlength="20" placeholder="${esc(q.tag)}_${c.id}" spellcheck="false" autocomplete="off" aria-label="Variable name for ${esc(c.text)}"></td>` : ''}</tr>`;
   }).join('');
   return `<div class="tbl"><table><tr><th>${label}</th>${showCode ? '<th class="num">Code</th>' : ''}${showName ? '<th>Variable</th>' : ''}</tr>${rows}</table></div>`;
 }
@@ -134,7 +134,7 @@ function questionCard(q) {
   return `<article class="q${needsCheck(q) ? ' flag' : ''}" id="q_${q.key}">
     <div class="margin">
       <div class="qnum">${q.docNumber ? `Question ${esc(q.docNumber)}` : q.kind === 'db' ? 'Text' : 'Question'}</div>
-      <input class="tagin" id="tag_${q.key}" data-q="${q.key}" value="${esc(q.tag)}" spellcheck="false" autocomplete="off" aria-label="Variable name for this question">
+      <input class="tagin" id="tag_${q.key}" data-q="${q.key}" value="${esc(q.tag)}" maxlength="20" spellcheck="false" autocomplete="off" aria-label="Variable name for this question">
       ${nameIssue(q)}
     </div>
     <div class="body">

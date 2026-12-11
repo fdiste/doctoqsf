@@ -169,38 +169,66 @@ export function matrixPrefix(tag) {
   return (letters.slice(0, 4) || 'M').toUpperCase();
 }
 
+// Qualtrics limits variable names (question export tags) to 20 characters;
+// every name the converter writes is kept within this limit.
+export const MAX_NAME = 20;
+
+function nameParts(name) {
+  return String(name).match(/[A-Z]{2,}(?=[A-Z][a-z]|[0-9_.\-]|$)|[A-Z]?[a-z]+|[A-Z]+|[0-9]+|[_.\-]/g) || [String(name)];
+}
+
+/**
+ * Shorten a CamelCase name to `max` characters by trimming its longest words a
+ * letter at a time (each keeps at least 3 letters), so every word stays
+ * recognisable: "BarriersAccessingInvestigative" -> "BarriAccesInvestiga".
+ */
+export function fitName(name, max = MAX_NAME) {
+  const s = String(name || '');
+  if (s.length <= max) return s;
+  const parts = nameParts(s);
+  const total = () => parts.reduce((n, p) => n + p.length, 0);
+  while (total() > max) {
+    let idx = -1;
+    let len = 3;
+    parts.forEach((p, i) => { if (/[A-Za-z]/.test(p) && p.length > len) { len = p.length; idx = i; } });
+    if (idx < 0) break;
+    let w = parts[idx].slice(0, -1);
+    for (let k = 0; k < 2 && w.length > 3 && /[aeiouy]$/i.test(w); k++) w = w.slice(0, -1);
+    parts[idx] = w;
+  }
+  let out = parts.join('');
+  if (out.length > max) out = out.slice(0, max);
+  return out.replace(/[_.\-]+$/, '');
+}
+
 export function sanitizeTag(tag) {
   // Qualtrics export tags: keep letters, numbers, _ . -
   let t = String(tag || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9_.\-]/g, '');
   if (!t) t = 'Q';
   if (/^[0-9]/.test(t)) t = 'Q' + t;
-  return t.slice(0, 40);
+  return fitName(t, MAX_NAME);
 }
 
-/** Make every value in `items` unique by adding a numeric suffix. */
-export function uniquify(names) {
-  const seen = new Map();
-  const out = [];
+/** A name with a number appended, still within the limit: ("LongName", 2) -> "LongNam2". */
+export function numbered(name, i, max = MAX_NAME) {
+  const sfx = String(i);
+  return fitName(name, max - sfx.length) + sfx;
+}
+
+/** Make every value unique (case-insensitive) by adding a number, staying within the limit. */
+export function uniquify(names, max = MAX_NAME) {
   const counts = new Map();
   for (const n of names) counts.set(n.toLowerCase(), (counts.get(n.toLowerCase()) || 0) + 1);
-  for (const n of names) {
+  const used = new Set(names.filter((n) => counts.get(n.toLowerCase()) === 1).map((n) => n.toLowerCase()));
+  const next = new Map();
+  return names.map((n) => {
     const key = n.toLowerCase();
-    if (counts.get(key) === 1) { out.push(n); seen.set(key, 1); continue; }
-    let i = (seen.get(key) || 0) + 1;
-    let cand = `${n}${i}`;
-    while (counts.has(cand.toLowerCase()) && cand.toLowerCase() !== key) { i++; cand = `${n}${i}`; }
-    seen.set(key, i);
-    out.push(cand);
-  }
-  // Second pass in case suffixes collided with existing names.
-  const final = [];
-  const used = new Set();
-  for (let n of out) {
-    let c = n;
-    let i = 2;
-    while (used.has(c.toLowerCase())) c = `${n}_${i++}`;
-    used.add(c.toLowerCase());
-    final.push(c);
-  }
-  return final;
+    if (counts.get(key) === 1) return n;
+    let i = next.get(key) || 1;
+    let cand = numbered(n, i, max);
+    while (used.has(cand.toLowerCase())) cand = numbered(n, ++i, max);
+    next.set(key, i + 1);
+    used.add(cand.toLowerCase());
+    return cand;
+  });
 }

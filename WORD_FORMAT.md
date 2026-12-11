@@ -62,8 +62,12 @@ text that respondents see.
 ```
 
 * Use letters, numbers and `_`; start with a letter. No spaces.
+* **At most 20 characters** (Qualtrics' limit). Longer names, including ones
+  written in the document, are shortened automatically and the summary says so.
 * **Multi-select choices** are named *question stem* + `_` + *choice*, e.g.
-  `Format_InPerson`, `Format_Online`, `Race_White`. If you rename the
+  `Format_InPerson`, `Format_Online`, `Race_White`. The stem is the first
+  whole words of the question name, up to 10 characters, so the choice part
+  has room within the 20-character limit. If you rename the
   question in the app, its choices follow the new stem.
 * On a matrix row (first column of the table) `{Name}` names that row's
   variable: `Risk factors {KNOWRisk}`.
